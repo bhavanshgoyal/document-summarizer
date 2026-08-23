@@ -45,3 +45,6 @@ next-env.d.ts
 AGENTS.md
 CLAUDE.md
 IMPLEMENTATION_PLAN.md
+
+.vercel
+.env*

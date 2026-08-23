@@ -9,9 +9,10 @@ import { useState, useEffect } from "react";
 interface ResultsTabsProps {
   summary: SummaryResult | null;
   extraction: ExtractionResult | null;
+  documentId?: string | null;
 }
 
-export function ResultsTabs({ summary, extraction }: ResultsTabsProps) {
+export function ResultsTabs({ summary, extraction, documentId }: ResultsTabsProps) {
   const [activeTab, setActiveTab] = useState<string>("source");
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export function ResultsTabs({ summary, extraction }: ResultsTabsProps) {
         {summary && (
           <>
             <TabsContent value="summary" className="mt-0 focus-visible:outline-none focus-visible:ring-0">
-              <SummaryPanel summary={summary} />
+              <SummaryPanel summary={summary} documentId={documentId} />
             </TabsContent>
 
             <TabsContent value="key-points" className="mt-0 focus-visible:outline-none focus-visible:ring-0">

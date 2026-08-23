@@ -6,12 +6,14 @@ import { fileKind, validateFile } from "@/lib/validation";
 import { extractPdf } from "@/lib/extraction/extract-pdf";
 import { extractImageText } from "@/lib/extraction/extract-image-ocr";
 import { extractPdfViaOcrFallback } from "@/lib/extraction/extract-pdf-ocr-fallback";
+import { upload } from "@vercel/blob/client";
 
 interface PipelineState {
   stage: PipelineStage;
   file: File | null;
   extraction: ExtractionResult | null;
   summary: SummaryResult | null;
+  documentId: string | null;          // Added for share links
   error: AppError | null;
   ocrProgress: number;               
   extractionCaption: string | null;   
@@ -23,6 +25,7 @@ const initialState: PipelineState = {
   file: null,
   extraction: null,
   summary: null,
+  documentId: null,
   error: null,
   ocrProgress: 0,
   extractionCaption: null,
@@ -134,8 +137,9 @@ export function useDocumentPipeline() {
       // Extraction succeeded, save to state so text viewer can render immediately
       setState((prev) => ({ ...prev, extraction: extracted, stage: "summarizing" }));
 
-      // Summarization phase
-      const summaryResponse = await fetch("/api/summarize", {
+      // Phase 2: Summarization & Persistence
+      // We run the Gemini call and the Blob upload concurrently to save time.
+      const summaryPromise = fetch("/api/summarize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -143,6 +147,16 @@ export function useDocumentPipeline() {
           fileName: state.file.name 
         }),
       });
+
+      const blobPromise = upload(state.file.name, state.file, {
+        access: "public",
+        handleUploadUrl: "/api/blob-upload-token",
+      }).catch(err => {
+        console.error("Blob upload failed (non-fatal):", err);
+        return null;
+      });
+
+      const [summaryResponse, blobResult] = await Promise.all([summaryPromise, blobPromise]);
 
       if (!summaryResponse.ok) {
         let errData;
@@ -169,10 +183,43 @@ export function useDocumentPipeline() {
 
       const summary = await summaryResponse.json();
 
+      // Phase 3: Save to Database History (best-effort)
+      let savedDocumentId = null;
+      if (blobResult) {
+        try {
+          const persistRes = await fetch("/api/documents", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fileName: state.file.name,
+              fileSize: state.file.size,
+              mimeType: state.file.type,
+              blobUrl: blobResult.url,
+              extractionMethod: extracted.method,
+              pageCount: extracted.pageCount,
+              wordCount: extracted.wordCount,
+              charCount: extracted.charCount,
+              shortSummary: summary.shortSummary,
+              mediumSummary: summary.mediumSummary,
+              longSummary: summary.longSummary,
+              keyPoints: summary.keyPoints,
+              improvementSuggestions: summary.improvementSuggestions
+            }),
+          });
+          const persistData = await persistRes.json();
+          if (persistData.documentId) {
+            savedDocumentId = persistData.documentId;
+          }
+        } catch (dbErr) {
+          console.error("Failed to save to database history (non-fatal):", dbErr);
+        }
+      }
+
       setState((prev) => ({
         ...prev,
         stage: "done",
         summary,
+        documentId: savedDocumentId,
       }));
 
     } catch (error: any) {

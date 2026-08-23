@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { SummaryResult, SummaryLength } from "@/lib/types";
+import type { SummaryLength, SummaryResult } from "@/lib/types";
+import { Copy, Check, Share2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ZoomIn, ZoomOut } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface SummaryPanelProps {
   summary: SummaryResult;
+  documentId?: string | null;
 }
 
-export function SummaryPanel({ summary }: SummaryPanelProps) {
+export function SummaryPanel({ summary, documentId }: SummaryPanelProps) {
   const [length, setLength] = useState<SummaryLength>("medium");
+  const [copied, setCopied] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [fontSize, setFontSize] = useState(18);
   const [fontFamily, setFontFamily] = useState<"sans" | "serif" | "mono">("sans");
 
@@ -23,6 +27,28 @@ export function SummaryPanel({ summary }: SummaryPanelProps) {
     fontFamily === "serif" ? "font-serif" :
     fontFamily === "mono" ? "font-mono" :
     "font-sans";
+
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy:", err);
+    }
+  };
+
+  const copyShareLink = async () => {
+    if (!documentId) return;
+    try {
+      const url = `${window.location.origin}/s/${documentId}`;
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy share link:", err);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,9 +72,29 @@ export function SummaryPanel({ summary }: SummaryPanelProps) {
         </div>
 
         <div className="flex items-center gap-1 p-1 bg-muted rounded-full overflow-x-auto">
+          {documentId && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-full text-xs"
+              onClick={copyShareLink}
+            >
+              {shareCopied ? <Check className="h-3.5 w-3.5 mr-1.5" /> : <Share2 className="h-3.5 w-3.5 mr-1.5" />}
+              {shareCopied ? "Copied" : "Share"}
+            </Button>
+          )}
 
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 rounded-full text-xs"
+            onClick={copyToClipboard}
+          >
+            {copied ? <Check className="h-3.5 w-3.5 mr-1.5" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
+            {copied ? "Copied" : "Copy"}
+          </Button>
 
-          <div className="flex items-center border-r border-border/50 pr-1 mr-1">
+          <div className="flex items-center border-l border-border/50 pl-1 ml-1">
             <Button
               variant="ghost"
               size="icon"
