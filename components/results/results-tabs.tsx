@@ -1,3 +1,5 @@
+"use client";
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SummaryPanel } from "./summary-panel";
 import { KeyPointsList } from "./key-points-list";
