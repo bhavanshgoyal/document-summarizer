@@ -4,7 +4,7 @@ import type { SummaryResult } from "@/lib/types";
 
 export async function generateSummary(text: string, fileName: string): Promise<SummaryResult> {
   const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
+    model: "gemini-3.6-flash",
     contents: buildSummaryPrompt(text, fileName),
     config: {
       responseMimeType: "application/json",

@@ -13,8 +13,9 @@ export function ThemeToggle() {
 
   function toggleTheme(e: React.MouseEvent<HTMLButtonElement>) {
     const next = !isDark;
-    const x = e.clientX;
-    const y = e.clientY;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
     const endRadius = Math.hypot(
       Math.max(x, window.innerWidth - x),
       Math.max(y, window.innerHeight - y)
@@ -34,17 +35,23 @@ export function ThemeToggle() {
 
     const transition = document.startViewTransition(applyTheme);
     transition.ready.then(() => {
+      const isDarkToLight = !next;
+      const clipPath = [
+        `circle(0px at ${x}px ${y}px)`,
+        `circle(${endRadius}px at ${x}px ${y}px)`,
+      ];
+
       document.documentElement.animate(
         {
-          clipPath: [
-            `circle(0px at ${x}px ${y}px)`,
-            `circle(${endRadius}px at ${x}px ${y}px)`,
-          ],
+          clipPath: isDarkToLight ? [...clipPath].reverse() : clipPath,
+          ...(isDarkToLight && { zIndex: [1, 1] }),
         },
         {
           duration: 500,
           easing: "ease-in-out",
-          pseudoElement: "::view-transition-new(root)",
+          pseudoElement: isDarkToLight
+            ? "::view-transition-old(root)"
+            : "::view-transition-new(root)",
         }
       );
     });
@@ -54,7 +61,7 @@ export function ThemeToggle() {
     <button
       onClick={toggleTheme}
       aria-label="Toggle dark mode"
-      className="rounded-full size-11 flex items-center justify-center bg-secondary text-secondary-foreground hover:opacity-90 transition-opacity"
+      className="fixed bottom-6 right-6 z-50 rounded-full size-14 flex items-center justify-center bg-primary text-primary-foreground shadow-lg hover:opacity-90 transition-opacity text-2xl"
     >
       {isDark ? "☀️" : "🌙"}
     </button>

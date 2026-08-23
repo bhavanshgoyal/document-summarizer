@@ -1,5 +1,3 @@
-import { ThemeToggle } from "./theme-toggle";
-
 export function Header() {
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -15,7 +13,7 @@ export function Header() {
           <div className="w-full flex-1 md:w-auto md:flex-none">
           </div>
           <nav className="flex items-center">
-            <ThemeToggle />
+            {/* Theme toggle moved to layout.tsx to avoid backdrop-blur breaking fixed positioning */}
           </nav>
         </div>
       </div>

@@ -1,14 +1,15 @@
-import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import { extractImageText } from "./extract-image-ocr";
 import { MAX_OCR_FALLBACK_PAGES, type ExtractionResult, type AppError } from "@/lib/types";
-
-GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
 export async function extractPdfViaOcrFallback(
   file: File,
   totalPages: number,
   onProgress: (pct: number) => void // aggregated 0-100 across all pages
 ): Promise<ExtractionResult> {
+  // Dynamically import pdfjs-dist to avoid DOMMatrix error during SSR
+  const { getDocument, GlobalWorkerOptions } = await import("pdfjs-dist");
+  GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+
   const pagesToRun = Math.min(totalPages, MAX_OCR_FALLBACK_PAGES);
   const buffer = await file.arrayBuffer();
   
@@ -34,7 +35,7 @@ export async function extractPdfViaOcrFallback(
     canvas.width = viewport.width;
     canvas.height = viewport.height;
     const ctx = canvas.getContext("2d")!;
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    await page.render({ canvasContext: ctx, canvas, viewport }).promise;
 
     const blob: Blob = await new Promise((resolve) =>
       canvas.toBlob((b) => resolve(b!), "image/png")

@@ -60,7 +60,7 @@ Use these to steal *interaction patterns*, not visuals (our visuals are fixed by
 
 ## 3. Design system notes (read `sample-design.css` and `layout.tsx` as source of truth — do not redesign)
 
-- **Fonts are already wired in `layout.tsx`**: `--font-sans` (Inter, for all UI chrome — nav, buttons, labels), `--font-serif` (Georgia, **use this for the extracted-document-text viewer** — it reads like a document/manuscript and visually differentiates "your content" from "app UI"), `--font-mono` (JetBrains Mono, **use this for metadata**: word count, page count, file size, OCR confidence %, timestamps).
+- **Fonts**: `--font-sans` (Inter, loaded via `next/font/google`, for all UI chrome — nav, buttons, labels), `--font-serif` (Georgia, **use this for the extracted-document-text viewer** — it reads like a document/manuscript and visually differentiates "your content" from "app UI"; note Georgia is *not* loaded via `next/font` — see the Phase 0 note — it resolves from the raw `--font-serif: Georgia, serif;` value in `sample-design.css` and depends on the OS having Georgia installed), `--font-mono` (JetBrains Mono, loaded via `next/font/google`, **use this for metadata**: word count, page count, file size, OCR confidence %, timestamps).
 - **Color tokens** (`app/globals.css` = the provided `sample-design.css`, copy verbatim): `--primary` is a vivid lime-green (`oklch(0.8871 0.2122 128.5041)`) — use for the primary CTA ("Upload & Summarize" / "Generate"), active tab indicator, and success states. `--accent` is a soft mint — use for key-point badges/callouts. `--secondary` is dark slate — use for secondary buttons (e.g. "Copy text", "Download"). `--destructive` (red) is reserved for error states only.
 - **Radius is large** (`--radius: 1rem`, cards go up to `1.25rem` via `--radius-xl`) — every card, button, and input should read as soft/rounded, matching the "modern SaaS" competitor look from §1.
 - **Shadows are soft and already defined** (`--shadow-sm` … `--shadow-2xl`) — use `shadow-sm`/`shadow-md` Tailwind-mapped utilities for cards, nothing heavier.
@@ -90,8 +90,14 @@ export function ThemeToggle() {
 
   function toggleTheme(e: React.MouseEvent<HTMLButtonElement>) {
     const next = !isDark;
-    const x = e.clientX;
-    const y = e.clientY;
+    // Use the BUTTON's geometric center, not the raw click point (e.clientX/Y).
+    // Click coordinates drift depending on exactly where inside the button you
+    // click, which makes the circle origin look "near but not exact" — and a
+    // keyboard-triggered toggle (Enter/Space) fires with clientX/Y = 0, which
+    // would erupt from the viewport's top-left corner instead of the button.
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
     const endRadius = Math.hypot(
       Math.max(x, window.innerWidth - x),
       Math.max(y, window.innerHeight - y)
@@ -323,8 +329,8 @@ Each phase lists: goal, exact steps, files touched, and a done-when checklist. B
 1. `npx create-next-app@latest . --typescript --tailwind --app --src-dir=false --import-alias "@/*"` — run **in this directory**, answer "yes" to overwrite when it conflicts with the existing `layout.tsx`/CSS (we'll restore those next).
 2. Immediately restore the provided design:
    - Overwrite the generated `app/globals.css` with the exact contents of `sample-design.css`.
-   - Overwrite the generated `app/layout.tsx` with the exact contents of the provided `layout.tsx`, then update only the `metadata` export (`title: "Document Summary Assistant"`, a one-line `description`).
-3. `npx shadcn@latest init` — when prompted for the base color/style, choose "Neutral"/defaults and **let it detect the existing CSS variables** (it should recognize the `@theme inline` block already present); do not let it overwrite `globals.css` — decline that prompt if asked.
+   - Overwrite the generated `app/layout.tsx` with the exact contents of the provided `layout.tsx`, **except**: drop `Georgia` from the `next/font/google` import and drop the `fontSerif`/`Georgia(...)` block entirely (Georgia is a system/web-safe font, not a Google Font — `next/font/google` cannot serve it and the build will fail if you leave it in). Do **not** try to compensate for the removal in `layout.tsx` — `sample-design.css` already hardcodes `--font-serif: Georgia, serif;` as a literal value in `:root`, so the serif token still resolves correctly without a font loader; it just relies on the visitor's OS having Georgia installed (true on Windows/macOS, not guaranteed on Linux/Android — acceptable for this scope, flag as a known limitation in Phase 10's README rather than solving it here). Then update only the `metadata` export (`title: "Document Summary Assistant"`, a one-line `description`).
+3. `npx shadcn@latest init` — when prompted for the base color/style, choose "Neutral"/defaults and **let it detect the existing CSS variables** (it should recognize the `@theme inline` block already present); do not let it overwrite `globals.css` — decline that prompt if asked. **It may also refuse to run because `layout.tsx` already exists** (separately from the `globals.css` conflict) — if so, this is expected, not a blocker: move `app/layout.tsx` aside (e.g. rename to `layout.tsx.bak`), run `npx shadcn@latest init -f`, then restore your saved `layout.tsx` over whatever `init` generated. After restoring, diff it against the version from step 2 to confirm only the file you intentionally saved came back — `shadcn init` should not have injected anything else into it.
 4. Install component primitives: `npx shadcn@latest add button card tabs badge alert skeleton progress separator tooltip sonner`
 5. Install libraries:
    ```
@@ -681,8 +687,242 @@ Route handler passes `config.responseSchema = SUMMARY_RESPONSE_SCHEMA` and `conf
 ---
 
 ## 9. Open decisions requiring a human call (flagged, not blocking)
-
 - **Gemini API key provisioning**: needs a free Google AI Studio key created and pasted into `.env.local` / Vercel env vars — not something an agent can self-serve.
 - **GitHub repo visibility/name and Vercel account**: needs the user's accounts; plan assumes both already exist or will be created during Phase 9.
 - **`MAX_OCR_FALLBACK_PAGES` cap (currently 20)**: a judgment call balancing "don't hang the browser on a 300-page scanned book" against "don't silently truncate a legitimate document." 20 was picked as a reasonable default for a client-side OCR job; revisit this number if test documents (§8 Phase 8) turn out to commonly exceed it.
 - **~9-hour total build time vs. the brief's 8-hour cap** (see §0): the overage is Phase 3c, kept in scope deliberately (see §8's "last resort" note) rather than cut for time — flagging in case the 8-hour cap is a hard constraint rather than a guideline.
+
+---
+
+## 10. Post-Build Changelog — Deviations from this Plan
+
+This section documents everything that changed during the actual build compared to the plan above. Added after implementation was complete.
+
+### 10a. Features Added (Not in the Original Plan)
+
+| # | Addition | Details |
+|---|---|---|
+| 1 | **Eye Care mode (3rd theme)** | The plan specified only light/dark. A full `.eyecare` theme was added in `app/globals.css` with warm amber/sepia tones, plus a dedicated toggle button. The anti-flicker `<head>` script in `layout.tsx` was extended to handle `eyecare` alongside `dark`. |
+| 2 | **Floating toolbar (`components/layout/toolbar.tsx`)** | The plan called for the theme toggle to live inside `header.tsx`'s nav bar. Instead, a new floating pill toolbar was built at the bottom-center of the screen containing: dark/light toggle, eye care toggle, and a GitHub link. The `ThemeToggle` component still exists but `Toolbar` is the one wired into `layout.tsx`. The header's nav section is now empty (with a comment explaining the move). |
+| 3 | **Gemini model upgraded** | Plan specified `gemini-2.5-flash`. The actual code in `lib/ai/summarize.ts` uses `gemini-3.6-flash` (newer model available at build time). |
+| 4 | **Stronger AI response validation** | `lib/ai/summarize.ts` explicitly checks all 5 required fields (`shortSummary`, `mediumSummary`, `longSummary`, `keyPoints`, `improvementSuggestions`) are present before returning, throwing a distinct `"Invalid response format from Gemini API"` error. The plan loosely said "runtime-validate shape" without specifying the check. |
+| 5 | **OCR fallback error handling for corrupted PDFs** | `lib/extraction/extract-pdf-ocr-fallback.ts` wraps the `getDocument()` call in a try/catch that throws `pdf_ocr_fallback_failed` specifically for corrupted/encrypted PDFs that `pdfjs-dist` can't render. The plan's §5 types mentioned this error code but the Phase 3c code sample didn't include this guard. |
+| 6 | **Dynamic `pdfjs-dist` import** | The plan used a top-level `import { getDocument, GlobalWorkerOptions } from "pdfjs-dist"` and a module-level `GlobalWorkerOptions.workerSrc = ...`. The actual code uses `await import("pdfjs-dist")` dynamically inside the function body to avoid `DOMMatrix is not defined` errors during SSR/build. |
+| 7 | **Summary panel font controls** | The plan only specified a Short/Medium/Long pill toggle. The built `summary-panel.tsx` adds: a font-family switcher (sans/serif/mono buttons) and font-size zoom controls (`ZoomIn`/`ZoomOut` from lucide-react) in a secondary toolbar row. |
+
+### 10b. Features Added Then Removed (Reverted to Match Plan)
+
+| # | Feature | What Happened |
+|---|---|---|
+| 1 | **Drawing Notepad tab** | A 5th tab ("Notepad") was added with a `DrawingNotepad` component (`components/results/drawing-notepad.tsx`) featuring a canvas with pen, highlighter, text, and eraser tools. This was not in the plan (which specified 4 tabs). **Removed** — the component file was deleted, the tab trigger and tab content were removed from `results-tabs.tsx`, and the grid changed from `sm:grid-cols-5` back to `sm:grid-cols-4`. |
+| 2 | **Highlighter tool in Summary panel** | A text highlighter was added to `summary-panel.tsx` — it made the summary text `contentEditable`, added 4 color highlight buttons (Yellow, Green, Pink, Blue) with `document.execCommand("hiliteColor")`, and included `HIGHLIGHT_COLORS` constants and an `applyHighlight()` function. Also added event handlers (`onKeyDown`, `onPaste`, `onCut`, `onDrop`) to restrict editing to only highlighting and added `caret-transparent` to hide the text cursor. **Removed** — all highlighter controls, colors, `contentEditable`, and the restrictive event handlers were stripped. The summary text is now a plain read-only `<div>` as originally planned. |
+
+### 10c. Structural Modifications (Built Differently from Plan)
+
+| # | Area | Plan Said | What Was Built |
+|---|---|---|---|
+| 1 | Theme toggle location | Inside `header.tsx`'s nav, as a `<button>` with `bg-secondary` styling, `size-11` | Moved to a standalone `fixed bottom-6 right-6` floating button in `theme-toggle.tsx`, then superseded by the floating `toolbar.tsx` at `fixed bottom-6 left-1/2 -translate-x-1/2`. Header nav is empty. |
+| 2 | Theme toggle animation | Circle always expands outward, always targets `::view-transition-new(root)` | `theme-toggle.tsx` adds directionality: dark→light reverses the clip-path array and targets `::view-transition-old(root)` instead, creating a "shrink inward" effect. The `toolbar.tsx` version keeps the simpler always-expand behavior. |
+| 3 | `pdfjs-dist` render call | `page.render({ canvasContext: ctx, viewport })` | `page.render({ canvasContext: ctx, canvas, viewport })` — passes the `canvas` element as well (required by newer `pdfjs-dist` versions). |
+| 4 | Tabs count | 4 tabs: Summary, Key Points, Suggestions, Source Text | Briefly 5 (with Notepad), now back to the original 4 after removal. |
+
+### 10d. Phases Not Yet Completed
+
+| Phase | Status |
+|---|---|
+| Phase 9 — Deployment | Not started. GitHub repo not created, Vercel not deployed. |
+| Phase 10 — Documentation | Partially done. `README.md` exists with correct content but has placeholder URLs for live demo and GitHub repo. |
+
+---
+
+## 11. Deployment & GitHub Cleanup Plan
+
+This section covers what remains to ship the project — clean up the repo for GitHub and deploy to Vercel.
+
+### 11a. Problem: Vercel Payload Limit
+
+The current `/api/extract-pdf` route receives the full PDF file as `FormData`. Vercel's Hobby tier caps serverless function request bodies at **4.5 MB**. The client-side 15 MB limit would fail on deploy for any file > 4.5 MB.
+
+**Solution:** Move PDF text extraction to the client side using `unpdf` (which works in browsers via pdf.js). This eliminates the server route entirely — **zero bytes of the file touch the server**. The only remaining API call (`/api/summarize`) sends just a text string (~60 KB max after truncation). No Vercel Blob, no database, no extra add-ons needed — the app is stateless.
+
+### 11b. Files to Delete Before GitHub Push
+
+| File/Directory | Why |
+|---|---|
+| `Copy of Document Summary Assistant- Assignment 3 (5) (1) (1).pdf` | Assignment brief, not project code |
+| `simmilar existing sites info.docx` | Research notes, 1 MB |
+| `sample-design.css` | Design reference, already copied into `globals.css` |
+| `CLAUDE.md` | Agent config file |
+| `AGENTS.md` | Agent config file (auto-generated by Next.js) |
+| `document-summary-dashboard/` | Stale scaffold directory |
+| `document-summary-dashboard-light/` | Stale scaffold directory |
+| `tsconfig.tsbuildinfo` | Auto-generated, already in `.gitignore` |
+
+### 11c. Code Changes for Deployment
+
+1. **Move PDF extraction client-side** (`lib/extraction/extract-pdf.ts`): Replace `fetch("/api/extract-pdf")` with direct `unpdf` usage in the browser (`getDocumentProxy()` + `extractText()`). Same error shape so OCR fallback still triggers seamlessly.
+2. **Delete `/api/extract-pdf/` route**: No longer needed.
+3. **Create `.env.example`**: With `GEMINI_API_KEY=your_key_here` for collaborators.
+4. **Update `.gitignore`**: Add `AGENTS.md`, `CLAUDE.md`, `IMPLEMENTATION_PLAN.md`.
+5. **Update `README.md`**: Fill in GitHub/demo URLs, update architecture diagram to reflect client-side PDF parsing.
+
+### 11d. Architecture After Deployment Changes
+
+```
+Browser                                          Vercel
+┌──────────────────────────────────┐    ┌───────────────────┐
+│  File selected (PDF/Image)       │    │                   │
+│         │                        │    │  /api/summarize   │
+│         ▼                        │    │  (receives text   │
+│  PDF? ──► unpdf (client-side)    │    │   string only,    │
+│  Image? ► tesseract.js (client)  │    │   calls Gemini)   │
+│  Scanned PDF? ► pdfjs + OCR     │    │                   │
+│         │                        │    └───────┬───────────┘
+│         ▼                        │            │
+│  Extracted text string ──────────┼──► POST ───┘
+│         │                        │
+│         ▼                        │
+│  Display results in tabs         │
+└──────────────────────────────────┘
+```
+
+All file I/O stays in the browser. Only a small text payload ever reaches Vercel.
+
+---
+
+## 12. Stage 2 — Persistence: History + Shareable Summaries
+
+**Prerequisite:** Stage 1 (§11) must be live and stable first. You want a known-good stateless version in git history to roll back to if the DB layer misbehaves.
+
+### 12a. Architecture
+
+```
+Browser                                          Vercel
+┌──────────────────────────────────┐    ┌─────────────────────────────────┐
+│  File selected (PDF/Image)       │    │                                 │
+│         │                        │    │  /api/summarize (UNCHANGED)     │
+│         ▼                        │    │  POST { text, fileName }        │
+│  Extract text (client-side)      │    │  → Gemini call → return summary │
+│         │                        │    │                                 │
+│         ├──► POST /api/summarize ┼──► │  /api/documents (NEW)           │
+│         │    (text only)         │    │  POST { summary, metadata,      │
+│         │                        │    │         blobUrl, sessionId }    │
+│         └──► Upload original to  │    │  → INSERT into Postgres         │
+│              Vercel Blob         │    │  → return { documentId }        │
+│              (PARALLEL, via      │    │                                 │
+│               client SDK)        │    │  /api/blob-upload-token (NEW)   │
+│                                  │    │  → scoped token for client Blob │
+│  Both complete ─► persist row    │    │                                 │
+│         │                        │    │  /api/documents/[id] (NEW)      │
+│         ▼                        │    │  GET → single doc (history +    │
+│  Display results + save to       │    │        share page)              │
+│  history automatically           │    │  DELETE → remove doc + blob     │
+│                                  │    │                                 │
+│  /history page ── GET list ──────┼──► │  /api/documents (NEW)           │
+│  /s/[id] page ── GET single ─────┼──► │  GET → filtered by session      │
+└──────────────────────────────────┘    │                                 │
+                                        │  /api/cron/cleanup (NEW)        │
+                                        │  Daily → delete rows + blobs    │
+                                        │  older than 30 days             │
+                                        └─────────────────────────────────┘
+```
+
+**Key design decision:** `/api/summarize` stays **stateless and unchanged** from Stage 1. Persistence is handled by a separate `/api/documents` route. This means:
+- The core summarize flow is untouched (Stage 1 is truly a rollback point)
+- The "quick generate without saving" flow is free — just don't call the persist route
+- Blob upload and Gemini call run **in parallel** (blob upload is hidden behind Gemini latency, saving ~1-2s)
+
+**Error handling principle:** Persistence is **best-effort**. If the Gemini call succeeds but the DB insert or Blob upload fails, the user **still sees their summary**. A toast ("Couldn't save to history") is shown, but the core flow never breaks.
+
+### 12b. Tool Choices
+
+| Purpose | Tool | Why |
+|---|---|---|
+| File storage | **Vercel Blob** (dashboard → Storage → Create → Blob) | Free Hobby tier, native to existing Vercel project, auto-injects `BLOB_READ_WRITE_TOKEN` |
+| Database | **Neon Postgres via Vercel Storage tab** (dashboard → Storage → Create → Postgres) | Serverless Postgres, generous free tier, same dashboard as Blob, env vars auto-wired — no separate signup |
+| Scheduled cleanup | **Vercel Cron Jobs** (free on Hobby, `vercel.json` cron config) | Prevents free-tier storage from filling up silently over months |
+| Session identity | **Plain `httpOnly` cookie**, `crypto.randomUUID()` | No auth needed for "my history on this device" — real login is a future upgrade, not needed now |
+
+**Explicitly not adding:** user accounts/login, an ORM (raw `@vercel/postgres` `sql` tagged queries are enough for one table — Drizzle/Prisma would be overhead).
+
+### 12c. Database Schema (single table)
+
+```sql
+CREATE TABLE documents (
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id              UUID NOT NULL,
+  file_name               TEXT NOT NULL,
+  file_size               INT NOT NULL,
+  mime_type               TEXT NOT NULL,
+  blob_url                TEXT NOT NULL,
+  extraction_method       TEXT NOT NULL,      -- 'pdf-parse' | 'ocr' | 'pdf-ocr-fallback'
+  page_count              INT,
+  word_count              INT,
+  char_count              INT,
+  ocr_confidence          INT,                -- 0-100, null for native PDFs
+  short_summary           TEXT NOT NULL,
+  medium_summary          TEXT NOT NULL,
+  long_summary            TEXT NOT NULL,
+  key_points              JSONB NOT NULL,
+  improvement_suggestions JSONB NOT NULL,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX documents_session_id_idx ON documents (session_id);
+CREATE INDEX documents_created_at_idx ON documents (created_at);
+```
+
+Run once in Neon's SQL console after provisioning (dashboard → Storage → your Postgres → Query).
+
+### 12d. New Files to Create
+
+```
+lib/
+  session.ts                          -- read/set session_id cookie (crypto.randomUUID, httpOnly, sameSite: lax, 1yr expiry)
+  db.ts                               -- thin wrapper around @vercel/postgres sql
+app/
+  api/
+    blob-upload-token/route.ts        -- handleUpload() from @vercel/blob, issues scoped upload token
+    documents/route.ts                -- POST (insert row), GET (list by session_id, paginated)
+    documents/[id]/route.ts           -- GET (single doc), DELETE (remove row + blob, session_id check)
+    cron/cleanup/route.ts             -- DELETE rows + blobs older than 30 days
+  history/page.tsx                    -- history list page
+  s/[id]/page.tsx                     -- public read-only share page (no session check)
+vercel.json                           -- cron schedule config
+```
+
+### 12e. Build Phases
+
+| # | Phase | Details |
+|---|---|---|
+| 1 | **Provision storage** | Vercel dashboard → Storage tab → add Blob store + add Postgres (Neon). Pull env vars into `.env.local` via `vercel env pull`. |
+| 2 | **Run schema** | Execute the SQL above in Neon's console. |
+| 3 | **Session cookie util** | `lib/session.ts`: read `session_id` cookie in API routes via `cookies()` from `next/headers`, set via `Set-Cookie` if absent. |
+| 4 | **Client-side Blob upload** | Implement `@vercel/blob/client`'s `handleUpload` pattern — a small `/api/blob-upload-token` route + browser `upload()` call. **⚠️ Verify exact function signatures against [Vercel Blob client upload docs](https://vercel.com/docs/vercel-blob/client-upload) before trusting any AI-generated version.** |
+| 5 | **Wire `/api/documents`** | POST route: receives `{ summary, metadata, blobUrl }`, reads `session_id` from cookie, INSERTs row, returns `{ documentId }`. GET route: returns paginated list filtered by session cookie. |
+| 6 | **Update pipeline hook** | After Gemini call succeeds, fire blob upload + persist call in parallel (both best-effort). On failure: show toast, don't block results. |
+| 7 | **History page** (`/history`) | GET `/api/documents` (session from cookie server-side), paginated (limit 20), reuse existing card/list UI patterns. Add "History" link to the toolbar. Show empty state if no documents. |
+| 8 | **Share page** (`/s/[id]`) | GET `/api/documents/[id]`, no session check (intentionally public/unlisted). Reuse `results-tabs.tsx` / `summary-panel.tsx` in read-only mode — don't build new components. |
+| 9 | **Delete from history** | DELETE `/api/documents/[id]` — verify `session_id` matches cookie, delete Postgres row AND Blob object (`del(blobUrl)`). |
+| 10 | **Cleanup cron** | `vercel.json` cron hitting `/api/cron/cleanup` daily → delete rows + their Blob objects older than 30 days. Keeps free-tier storage from filling up. |
+| 11 | **Update README** | Note this is a lightweight anonymous multi-tenant app (cookie session, not auth). Share links are unlisted-not-private by design (same tradeoff as Google Docs links). |
+
+### 12f. Testing Checklist (Stage 2)
+
+| # | Test | Expected |
+|---|---|---|
+| 1 | Upload a file and generate summary | Row appears in Neon console AND blob appears in Vercel Blob dashboard |
+| 2 | Reload `/history` | The new document shows up in the list |
+| 3 | Copy share link, open in incognito (no cookie) | Renders read-only, correctly, without needing history access |
+| 4 | Delete a history item | Row AND blob both gone (check both dashboards, not just the UI) |
+| 5 | Stage 1 "quick generate" flow | Still works — persistence doesn't break the core stateless flow |
+| 6 | Blob upload fails (simulate) | Summary still displays, toast shows "Couldn't save to history" |
+| 7 | DB insert fails (simulate) | Summary still displays, toast shows error, no crash |
+| 8 | Open `/history` with no documents | Clean empty state, not a blank page or error |
+| 9 | Cron cleanup | Documents older than 30 days are removed (verify in dashboards) |
+
+### 12g. Guardrail Reminder
+
+Blob and Postgres client SDKs (`put`, `del`, `handleUpload`, `sql`) are exactly the kind of API surface where AI-generated code invents a plausible-but-wrong signature (like the Gemini model-name issue from §10a). For every snippet touching `@vercel/blob` or `@vercel/postgres`:
+1. Check it against the **current** Vercel docs before running it
+2. Confirm success by looking at the **actual dashboard** (Blob file list, Neon table rows) — not just "no error was thrown"
