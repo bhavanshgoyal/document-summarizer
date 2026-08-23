@@ -28,7 +28,7 @@ export function Toolbar() {
     }
 
     if (nextTheme !== "eyecare" && theme !== "eyecare") {
-        localStorage.setItem("last_main_theme", nextTheme);
+      localStorage.setItem("last_main_theme", nextTheme);
     }
 
     const rect = e.currentTarget.getBoundingClientRect();
@@ -77,7 +77,7 @@ export function Toolbar() {
   return (
     <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50">
       <div className="flex items-center gap-2 p-2 rounded-full bg-background/80 backdrop-blur-lg border shadow-lg shadow-black/5 ring-1 ring-black/5 dark:ring-white/10 dark:shadow-black/20">
-        
+
         {/* Dark / Light Toggle */}
         <button
           onClick={(e) => handleThemeChange(e, theme === "dark" ? "light" : "dark")}
@@ -97,8 +97,8 @@ export function Toolbar() {
           onClick={(e) => handleThemeChange(e, "eyecare")}
           className={cn(
             "p-3 rounded-full transition-colors relative group",
-            theme === "eyecare" 
-              ? "bg-[#d4a373]/20 text-[#bc6c25] hover:bg-[#d4a373]/30" 
+            theme === "eyecare"
+              ? "bg-[#d4a373]/20 text-[#bc6c25] hover:bg-[#d4a373]/30"
               : "hover:bg-muted text-muted-foreground hover:text-foreground"
           )}
           aria-label="Toggle eye care mode"
@@ -113,7 +113,7 @@ export function Toolbar() {
 
         {/* GitHub Link */}
         <a
-          href="https://github.com"
+          href="https://github.com/bhavanshgoyal/document-summarizer"
           target="_blank"
           rel="noopener noreferrer"
           className="p-3 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors relative group"
